@@ -1,5 +1,6 @@
 """Config flow for the Virtual IR Remote integration."""
 
+from copy import deepcopy
 from typing import Any, override
 
 import voluptuous as vol
@@ -14,44 +15,24 @@ from homeassistant.config_entries import (
     ConfigSubentryFlow,
     SubentryFlowResult,
 )
-from homeassistant.const import CONF_ADDRESS, CONF_DEVICE, CONF_DEVICE_ID, CONF_PROTOCOL
+from homeassistant.const import CONF_DEVICE, CONF_DEVICE_ID
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr, selector
 
 from .const import (
     CONF_COMMAND_ACTIONS,
-    CONF_COMMAND_BYTES,
+    CONF_COMMAND,
     CONF_COMMAND_NAME,
     CONF_INFRARED_ENTITY_ID,
     CONFIG_ENTRY_VERSION,
     DOMAIN,
-    PROTOCOL_NEC48,
     SUBENTRY_TYPE_COMMAND,
     CommandAction,
 )
 from .discovery import async_find_emitter
-from .protocol import PROTOCOLS, create_command
+from .protocols import create_command
 
 _NON_EMPTY_STRING = vol.All(str, vol.Strip, vol.Length(min=1))
-
-
-def _parse_hex_byte(value: str) -> int:
-    """Parse one user-provided hexadecimal byte."""
-    try:
-        parsed = int(value.strip(), 16)
-    except ValueError as err:
-        raise vol.Invalid("invalid hexadecimal byte") from err
-    if not 0 <= parsed <= 0xFF:
-        raise vol.Invalid("hexadecimal bytes must be between 00 and FF")
-    return parsed
-
-
-def _parse_hex_bytes(value: str) -> list[int]:
-    """Parse a comma-separated hexadecimal byte array."""
-    values = value.split(",")
-    if not all(item.strip() for item in values):
-        raise vol.Invalid("enter one or more comma-separated hexadecimal bytes")
-    return [_parse_hex_byte(item) for item in values]
 
 
 class VirtualIrRemoteConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -254,15 +235,7 @@ class CommandSubentryFlowHandler(ConfigSubentryFlow):
                         translation_key="command_actions",
                     )
                 ),
-                vol.Required(CONF_PROTOCOL, default=PROTOCOL_NEC48): (
-                    selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=list(PROTOCOLS), translation_key="protocol"
-                        )
-                    )
-                ),
-                vol.Required(CONF_ADDRESS): str,
-                vol.Required(CONF_COMMAND_BYTES): str,
+                vol.Required(CONF_COMMAND): selector.ObjectSelector(),
             }
         )
 
@@ -274,23 +247,12 @@ class CommandSubentryFlowHandler(ConfigSubentryFlow):
         command_actions = [
             action.value for action in CommandAction if action in selected_actions
         ]
-        address = _parse_hex_byte(user_input[CONF_ADDRESS])
-        command_bytes = _parse_hex_bytes(user_input[CONF_COMMAND_BYTES])
-        create_command(user_input[CONF_PROTOCOL], address, command_bytes)
+        create_command(user_input[CONF_COMMAND])
         return {
-            **user_input,
-            CONF_ADDRESS: address,
-            CONF_COMMAND_BYTES: command_bytes,
+            **deepcopy(user_input),
             CONF_COMMAND_ACTIONS: command_actions,
         }
 
     @staticmethod
     def _suggested_values(subentry: ConfigSubentry) -> dict[str, Any]:
-        return {
-            **subentry.data,
-            CONF_COMMAND_ACTIONS: subentry.data[CONF_COMMAND_ACTIONS],
-            CONF_ADDRESS: f"{subentry.data[CONF_ADDRESS]:02X}",
-            CONF_COMMAND_BYTES: ", ".join(
-                f"{value:02X}" for value in subentry.data[CONF_COMMAND_BYTES]
-            ),
-        }
+        return deepcopy(dict(subentry.data))

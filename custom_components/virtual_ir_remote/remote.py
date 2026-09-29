@@ -3,6 +3,7 @@
 import asyncio
 from collections import defaultdict
 from collections.abc import Iterable
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, override
 
@@ -22,9 +23,7 @@ from homeassistant.components.remote import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_ENTITY_ID,
-    CONF_ADDRESS,
     CONF_DEVICE,
-    CONF_PROTOCOL,
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import (
@@ -45,28 +44,26 @@ from homeassistant.helpers.event import (
 from .const import (
     ATTR_COMMANDS,
     CONF_COMMAND_ACTIONS,
-    CONF_COMMAND_BYTES,
+    CONF_COMMAND,
     CONF_COMMAND_NAME,
     CONF_INFRARED_ENTITY_ID,
     DOMAIN,
     SUBENTRY_TYPE_COMMAND,
     CommandAction,
 )
-from .protocol import create_command
+from .protocols import create_command
 
 
 @dataclass(frozen=True, slots=True)
 class IrCommandConfig:
     """Configuration for a command assigned to a Remote."""
 
-    protocol: str
-    address: int
-    command_bytes: tuple[int, ...]
+    command: dict[str, Any]
     actions: frozenset[CommandAction]
 
     def create_command(self) -> InfraredCommand:
         """Create the command understood by the Infrared building block."""
-        return create_command(self.protocol, self.address, self.command_bytes)
+        return create_command(self.command)
 
 
 async def async_setup_entry(
@@ -79,9 +76,7 @@ async def async_setup_entry(
     for subentry in entry.get_subentries_of_type(SUBENTRY_TYPE_COMMAND):
         data = subentry.data
         commands[(data[CONF_DEVICE], data[CONF_COMMAND_NAME])] = IrCommandConfig(
-            data[CONF_PROTOCOL],
-            data[CONF_ADDRESS],
-            tuple(data[CONF_COMMAND_BYTES]),
+            deepcopy(data[CONF_COMMAND]),
             frozenset(CommandAction(action) for action in data[CONF_COMMAND_ACTIONS]),
         )
     async_add_entities([VirtualIrRemote(entry, commands)])

@@ -7,11 +7,11 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from custom_components.virtual_ir_remote.commands import NEC48Command
+from custom_components.virtual_ir_remote.protocols.nec48 import NEC48Command
 from custom_components.virtual_ir_remote.const import (
     ATTR_COMMANDS,
     CONF_COMMAND_ACTIONS,
-    CONF_COMMAND_BYTES,
+    CONF_COMMAND,
     CONF_COMMAND_NAME,
     CONF_INFRARED_ENTITY_ID,
     DOMAIN,
@@ -37,10 +37,8 @@ from homeassistant.components.remote import (
 from homeassistant.const import (
     ATTR_COMMAND,
     ATTR_ENTITY_ID,
-    CONF_ADDRESS,
     CONF_DEVICE,
     CONF_DEVICE_ID,
-    CONF_PROTOCOL,
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import HomeAssistant
@@ -73,6 +71,7 @@ async def _async_setup_remote(
     entity_registry: er.EntityRegistry,
     *,
     command_bytes: Sequence[int] = (0x03, 0x03),
+    command_definition: dict[str, Any] | None = None,
     include_device_actions: bool = False,
     include_second_device: bool = False,
     include_second_command: bool = False,
@@ -115,9 +114,11 @@ async def _async_setup_remote(
                 CONF_DEVICE: DEVICE_NAME,
                 CONF_COMMAND_NAME: "toggle_power",
                 CONF_COMMAND_ACTIONS: [],
-                CONF_PROTOCOL: "nec48",
-                CONF_ADDRESS: 0x01,
-                CONF_COMMAND_BYTES: list(command_bytes),
+                CONF_COMMAND: command_definition
+                or {
+                    "protocol": "nec48",
+                    "bytes": {"address": 0x01, "command": list(command_bytes)},
+                },
             },
             subentry_id="pelonis-power",
             subentry_type=SUBENTRY_TYPE_COMMAND,
@@ -132,9 +133,10 @@ async def _async_setup_remote(
                     CONF_DEVICE: DEVICE_NAME,
                     CONF_COMMAND_NAME: "toggle_speed",
                     CONF_COMMAND_ACTIONS: [],
-                    CONF_PROTOCOL: "nec48",
-                    CONF_ADDRESS: 0x01,
-                    CONF_COMMAND_BYTES: [0x07, 0x07],
+                    CONF_COMMAND: {
+                        "protocol": "nec48",
+                        "bytes": {"address": 0x01, "command": [0x07, 0x07]},
+                    },
                 },
                 subentry_id="pelonis-speed",
                 subentry_type=SUBENTRY_TYPE_COMMAND,
@@ -152,9 +154,10 @@ async def _async_setup_remote(
                         CommandAction.TURN_ON,
                         CommandAction.TURN_OFF,
                     ],
-                    CONF_PROTOCOL: "nec48",
-                    CONF_ADDRESS: 0x01,
-                    CONF_COMMAND_BYTES: [0x11, 0x11],
+                    CONF_COMMAND: {
+                        "protocol": "nec48",
+                        "bytes": {"address": 0x01, "command": [0x11, 0x11]},
+                    },
                 },
                 subentry_id="pelonis-power-toggle",
                 subentry_type=SUBENTRY_TYPE_COMMAND,
@@ -170,9 +173,10 @@ async def _async_setup_remote(
                         CONF_DEVICE: "Television",
                         CONF_COMMAND_NAME: "volume_up",
                         CONF_COMMAND_ACTIONS: [],
-                        CONF_PROTOCOL: "nec48",
-                        CONF_ADDRESS: 0x02,
-                        CONF_COMMAND_BYTES: [0x05, 0x05],
+                        CONF_COMMAND: {
+                            "protocol": "nec48",
+                            "bytes": {"address": 0x02, "command": [0x05, 0x05]},
+                        },
                     },
                     subentry_id="television-volume-up",
                     subentry_type=SUBENTRY_TYPE_COMMAND,
@@ -184,9 +188,10 @@ async def _async_setup_remote(
                         CONF_DEVICE: "Television",
                         CONF_COMMAND_NAME: "power_on",
                         CONF_COMMAND_ACTIONS: [CommandAction.TURN_ON],
-                        CONF_PROTOCOL: "nec48",
-                        CONF_ADDRESS: 0x02,
-                        CONF_COMMAND_BYTES: [0x09, 0x09],
+                        CONF_COMMAND: {
+                            "protocol": "nec48",
+                            "bytes": {"address": 0x02, "command": [0x09, 0x09]},
+                        },
                     },
                     subentry_id="television-power-on",
                     subentry_type=SUBENTRY_TYPE_COMMAND,
@@ -525,3 +530,29 @@ async def test_repeats_apply_to_the_complete_command_sequence(
         setup.command.get_raw_timings(),
         speed_command.get_raw_timings(),
     ]
+
+
+async def test_send_raw_command(
+    hass: HomeAssistant,
+    mqtt_mock: MqttMockHAClient,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """Raw commands retain their carrier and signed timings through MQTT."""
+    await _async_setup_remote(
+        hass,
+        mqtt_mock,
+        device_registry,
+        entity_registry,
+        command_definition={
+            "protocol": "raw",
+            "bytes": {"frequency": 40000, "timings": [504, -3432, 502, -483, 500]},
+        },
+    )
+    mqtt_mock.async_publish.reset_mock()
+    await _async_send_command(hass, "toggle_power", repeats=2, delay=0)
+    assert mqtt_mock.async_publish.call_count == 2
+    for call in mqtt_mock.async_publish.call_args_list:
+        payload = json.loads(call.args[1])
+        assert payload["modulation"] == 40000
+        assert payload["timings"] == [504, -3432, 502, -483, 500]

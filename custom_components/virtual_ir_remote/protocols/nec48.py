@@ -1,7 +1,9 @@
 """Infrared command types for Virtual IR Remote."""
 
 from collections.abc import Sequence
-from typing import override
+from typing import Any, override
+
+import voluptuous as vol
 
 from infrared_protocols.commands import Command as InfraredCommand
 from infrared_protocols.commands.nec import (
@@ -68,3 +70,24 @@ class NEC48Command(InfraredCommand):
             gap = FRAME_GAP
 
         return timings
+
+
+def _validate_byte(value: Any) -> int:
+    """Require an integer byte, excluding booleans."""
+    if type(value) is not int or not 0 <= value <= 255:
+        raise vol.Invalid("Expected an integer byte from 0 to 255")
+    return value
+
+
+BYTES_SCHEMA = vol.Schema(
+    {
+        vol.Required("address"): _validate_byte,
+        vol.Required("command"): vol.All([_validate_byte], vol.Length(min=2, max=2)),
+    }
+)
+
+
+def create_command(fields: dict[str, Any]) -> InfraredCommand:
+    """Validate NEC48 fields and create a library-compatible command."""
+    fields = BYTES_SCHEMA(fields)
+    return NEC48Command(address=fields["address"], command=fields["command"])

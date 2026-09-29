@@ -7,12 +7,11 @@ from homeassistant.const import SERVICE_TURN_OFF, SERVICE_TURN_ON
 
 DOMAIN: Final = "virtual_ir_remote"
 CONFIG_ENTRY_VERSION: Final = 1
-CONF_COMMAND_BYTES: Final = "command_bytes"
+CONF_COMMAND: Final = "command"
 CONF_COMMAND_ACTIONS: Final = "command_actions"
 CONF_COMMAND_NAME: Final = "command_name"
 CONF_INFRARED_ENTITY_ID: Final = "infrared_entity_id"
 ATTR_COMMANDS: Final = "commands"
-PROTOCOL_NEC48: Final = "nec48"
 SUBENTRY_TYPE_COMMAND: Final = "command"
 
 

@@ -1,9 +1,11 @@
 """Tests for the Virtual IR Remote config flow."""
 
+import json
+
 import pytest
 from custom_components.virtual_ir_remote.const import (
     CONF_COMMAND_ACTIONS,
-    CONF_COMMAND_BYTES,
+    CONF_COMMAND,
     CONF_COMMAND_NAME,
     CONF_INFRARED_ENTITY_ID,
     DOMAIN,
@@ -14,7 +16,7 @@ from homeassistant import config_entries
 from homeassistant.components import infrared
 from homeassistant.components.infrared import InfraredDeviceClass
 from homeassistant.components.mqtt import DOMAIN as MQTT_DOMAIN
-from homeassistant.const import CONF_ADDRESS, CONF_DEVICE, CONF_DEVICE_ID, CONF_PROTOCOL
+from homeassistant.const import CONF_DEVICE, CONF_DEVICE_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
@@ -158,14 +160,22 @@ COMMAND_INPUT = {
     CONF_DEVICE: "Fan",
     CONF_COMMAND_NAME: "power",
     CONF_COMMAND_ACTIONS: [CommandAction.TURN_ON],
-    CONF_PROTOCOL: "nec48",
-    CONF_ADDRESS: "01",
-    CONF_COMMAND_BYTES: "03, 03",
+    CONF_COMMAND: {"protocol": "nec48", "bytes": {"address": 1, "command": [3, 3]}},
 }
 
 
+@pytest.mark.parametrize(
+    "definition",
+    [
+        COMMAND_INPUT[CONF_COMMAND],
+        {
+            "protocol": "raw",
+            "bytes": {"frequency": 38000, "timings": [9000, -4500, 562]},
+        },
+    ],
+)
 @pytest.mark.usefixtures("mock_setup_entry")
-async def test_commands_are_scoped_to_remote(hass: HomeAssistant) -> None:
+async def test_commands_are_scoped_to_remote(hass: HomeAssistant, definition) -> None:
     """The same virtual device and command can exist on independent remotes."""
     for device_id, title in (
         ("bedroom-device", "Bedroom"),
@@ -179,13 +189,19 @@ async def test_commands_are_scoped_to_remote(hass: HomeAssistant) -> None:
         )
         assert result["description_placeholders"] == {"remote": entry.title}
         result = await hass.config_entries.subentries.async_configure(
-            result["flow_id"], COMMAND_INPUT
+            result["flow_id"], COMMAND_INPUT | {CONF_COMMAND: definition}
         )
         assert result["type"] is FlowResultType.CREATE_ENTRY
         command = next(iter(entry.subentries.values()))
         assert command.title == "Fan — power"
-        assert command.data[CONF_COMMAND_BYTES] == [3, 3]
+        assert command.data[CONF_COMMAND] == definition
         assert "remote_id" not in command.data
+        stored = json.loads(json.dumps(command.as_dict()))
+        restored = MockConfigEntry(
+            domain=DOMAIN, data=dict(entry.data), subentries_data=[stored]
+        )
+        restored_command = restored.subentries[command.subentry_id]
+        assert restored_command.data == command.data
 
 
 @pytest.mark.parametrize(
@@ -217,7 +233,9 @@ async def test_duplicate_commands(
     assert result["errors"] == {"base": "already_configured"}
 
 
-@pytest.mark.parametrize("value", ["03", "GG, 03", "100, 03", "03,"])
+@pytest.mark.parametrize(
+    "value", [None, [], "03", {"protocol": "unknown", "bytes": {}}]
+)
 @pytest.mark.usefixtures("mock_setup_entry")
 async def test_invalid_command(hass: HomeAssistant, value: str) -> None:
     """Invalid hexadecimal or protocol input stays in the form."""
@@ -226,7 +244,7 @@ async def test_invalid_command(hass: HomeAssistant, value: str) -> None:
     result = await hass.config_entries.subentries.async_init(
         (entry.entry_id, SUBENTRY_TYPE_COMMAND),
         context={"source": config_entries.SOURCE_USER},
-        data=COMMAND_INPUT | {CONF_COMMAND_BYTES: value},
+        data=COMMAND_INPUT | {CONF_COMMAND: value},
     )
     assert result["errors"] == {"base": "invalid_command"}
 
@@ -257,6 +275,7 @@ async def test_reconfigure_command(hass: HomeAssistant) -> None:
     assert result["reason"] == "reconfigure_successful"
     updated = entry.subentries[command.subentry_id]
     assert updated.title == "TV — power"
+    assert updated.data[CONF_COMMAND] == COMMAND_INPUT[CONF_COMMAND]
     assert updated.data[CONF_COMMAND_ACTIONS] == [
         CommandAction.TURN_ON,
         CommandAction.TURN_OFF,
