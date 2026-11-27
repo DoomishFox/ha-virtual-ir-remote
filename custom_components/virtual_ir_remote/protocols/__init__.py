@@ -4,7 +4,6 @@ from collections.abc import Callable
 from typing import Any, Final
 
 import voluptuous as vol
-import homeassistant.helpers.config_validation as cv
 from infrared_protocols.commands import Command as InfraredCommand
 
 from . import nec48, raw
