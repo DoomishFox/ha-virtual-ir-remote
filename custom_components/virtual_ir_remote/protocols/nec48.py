@@ -87,7 +87,11 @@ BYTES_SCHEMA = vol.Schema(
 )
 
 
-def create_command(fields: dict[str, Any]) -> InfraredCommand:
+def create_command(fields: dict[str, Any], options: dict[str, Any]) -> InfraredCommand:
     """Validate NEC48 fields and create a library-compatible command."""
     fields = BYTES_SCHEMA(fields)
-    return NEC48Command(address=fields["address"], command=fields["command"])
+    return NEC48Command(
+        address=fields["address"],
+        command=fields["command"],
+        repeat_count=options["num_repeats"],
+    )
