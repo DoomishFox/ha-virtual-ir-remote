@@ -20,7 +20,7 @@ class RawCommand(InfraredCommand):
         timings: Sequence[int],
         modulation: int = 38000,
         repeat_count: int = 0,
-        delay_seconds: float = 0.5,
+        frame_gap: int = 500000000,
     ) -> None:
         """Initialize a raw signal without adding gaps or repeat frames."""
         if type(modulation) is not int or modulation <= 0:
@@ -36,32 +36,36 @@ class RawCommand(InfraredCommand):
             )
         super().__init__(modulation=modulation, repeat_count=repeat_count)
         self.timings = tuple(timings)
-        self.frame_gap = delay_seconds * 1000000
+        self.frame_gap = frame_gap
 
     @override
     def get_raw_timings(self) -> list[int]:
         """Return the stored signed timings without conversion."""
         timings = list(self.timings)
         for _ in range(self.repeat_count):
-            timings.extend((timings.pop() - self.frame_gap)) # add to trailing LOW
+            # if a trialing LOW exists add the frame_gap
+            frame_gap = self.frame_gap if timings[-1] > 0 else timings.pop() - self.frame_gap
+            timings.extend((frame_gap))
             timings.extend(self.timings)
         return timings
 
 
 BYTES_SCHEMA = vol.Schema(
     {
-        vol.Required("frequency"): cv.positive_int,
+        vol.Required("frequency"): int,
         vol.Required("timings"): list,
+        vol.Optional("num_repeats", default=0): cv.positive_int,
+        vol.Optional("delay_secs", default=0.5): cv.positive_float,
     }
 )
 
 
-def create_command(fields: dict[str, Any], options: dict[str, Any]) -> InfraredCommand:
+def create_command(fields: dict[str, Any]) -> InfraredCommand:
     """Validate raw signal fields and create a library-compatible command."""
     fields = BYTES_SCHEMA(fields)
     return RawCommand(
         modulation=fields["frequency"],
         timings=fields["timings"],
-        repeat_count=options["num_repeats"],
-        delay_seconds=options["delay_secs"]
+        repeat_count=fields["num_repeats"],
+        frame_gap=fields["delay_secs"] * 1000000
     )

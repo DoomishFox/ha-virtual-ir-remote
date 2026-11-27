@@ -9,22 +9,14 @@ from infrared_protocols.commands import Command as InfraredCommand
 
 from . import nec48, raw
 
-DATA_SCHEMA = vol.Schema(
-    {
-        vol.Optional("num_repeats", default=0): cv.positive_int,
-        vol.Optional("delay_secs", default=0.5): cv.positive_float,
-    }
-)
-
 COMMAND_SCHEMA = vol.Schema(
     {
         vol.Required("protocol"): str,
         vol.Required("bytes"): dict,
-        vol.Optional("data", default={}): DATA_SCHEMA,
     }
 )
 
-PROTOCOLS: Final[dict[str, Callable[[dict[str, Any]], InfraredCommand]]] = {
+PROTOCOLS: Final[dict[str, Callable[[dict[str, Any], dict[str, Any]], InfraredCommand]]] = {
     "nec48": nec48.create_command,
     "raw": raw.create_command,
 }
@@ -39,6 +31,6 @@ def create_command(definition: Any) -> InfraredCommand:
             factory = PROTOCOLS[protocol]
         except KeyError as err:
             raise ValueError(f"Unsupported IR protocol: {protocol}") from err
-        return factory(definition["bytes"], definition["data"])
+        return factory(definition["bytes"])
     except vol.Invalid as err:
         raise ValueError(f"Invalid IR command: {err}") from err

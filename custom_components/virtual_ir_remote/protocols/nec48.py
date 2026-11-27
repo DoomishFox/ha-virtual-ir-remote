@@ -5,6 +5,7 @@ from typing import Any, override
 
 import voluptuous as vol
 
+import homeassistant.helpers.config_validation as cv
 from infrared_protocols.commands import Command as InfraredCommand
 from infrared_protocols.commands.nec import (
     BIT_HIGH,
@@ -83,15 +84,16 @@ BYTES_SCHEMA = vol.Schema(
     {
         vol.Required("address"): _validate_byte,
         vol.Required("command"): vol.All([_validate_byte], vol.Length(min=2, max=2)),
+        vol.Optional("num_repeats", default=0): cv.positive_int,
     }
 )
 
 
-def create_command(fields: dict[str, Any], options: dict[str, Any]) -> InfraredCommand:
+def create_command(fields: dict[str, Any]) -> InfraredCommand:
     """Validate NEC48 fields and create a library-compatible command."""
     fields = BYTES_SCHEMA(fields)
     return NEC48Command(
         address=fields["address"],
         command=fields["command"],
-        repeat_count=options["num_repeats"],
+        repeat_count=fields["num_repeats"],
     )
