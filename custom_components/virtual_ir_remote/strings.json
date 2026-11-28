@@ -55,7 +55,7 @@
           },
           "description": "Configure a command for {remote}. Use a virtual device name such as Fan or TV to group commands. A toggle command can be assigned to both power actions.",
           "data_description": {
-            "command": "Enter a command object, for example: {\"protocol\": \"nec48\", \"bytes\": {\"address\": 1, \"command\": [3, 3]}}. NEC48 requires an integer address and exactly two command bytes, each from 0 to 255. For raw signals, use {\"protocol\": \"raw\", \"bytes\": {\"frequency\": 38000, \"timings\": [9000, -4500, 562]}}. Frequency is in Hertz; timings are signed integer microseconds alternating positive marks and negative spaces, starting with a mark. Zero durations are invalid."
+            "command": "Enter a command object."
           }
         },
         "user": {
@@ -67,7 +67,7 @@
           },
           "description": "Configure a command for {remote}. Use a virtual device name such as Fan or TV to group commands. A toggle command can be assigned to both power actions.",
           "data_description": {
-            "command": "Enter a command object, for example: {\"protocol\": \"nec48\", \"bytes\": {\"address\": 1, \"command\": [3, 3]}}. NEC48 requires an integer address and exactly two command bytes, each from 0 to 255. For raw signals, use {\"protocol\": \"raw\", \"bytes\": {\"frequency\": 38000, \"timings\": [9000, -4500, 562]}}. Frequency is in Hertz; timings are signed integer microseconds alternating positive marks and negative spaces, starting with a mark. Zero durations are invalid."
+            "command": "Enter a command object."
           }
         }
       }
